@@ -1,4 +1,5 @@
 #include "executor.hpp"
+#include "config.hpp"
 #include <iostream>
 
 int main() {
@@ -7,7 +8,7 @@ int main() {
     NanoScheduler scheduler(device);
     LlamaModel model(device);
 
-    if (!model.load("test.gguf")) {
+    if (!model.load(MODEL_PATH)) {
       std::cerr << "Failed to load model" << std::endl;
       return 1;
     }

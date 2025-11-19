@@ -16,6 +16,7 @@ def create_gguf():
         
         # 3. Tensor Count
         tensors = [
+            ("token_embd.weight", [32000, 32]), # vocab_size=32000, dim=32
             ("blk.0.attn_norm.weight", [32]),
             ("blk.0.attn_q.weight", [32, 32]),
             ("blk.0.attn_k.weight", [16, 32]),
@@ -26,17 +27,42 @@ def create_gguf():
             ("blk.0.ffn_up.weight", [64, 32]),
             ("blk.0.ffn_down.weight", [32, 64]),
             ("output_norm.weight", [32]),
-            ("output.weight", [128, 32]), # vocab_size=128, dim=32
+            ("output.weight", [128, 32]), # vocab_size=128, dim=32 (for logits)
         ]
         f.write(struct.pack('<Q', len(tensors))) # n_tensors
         
         # 4. Metadata KV Count
-        f.write(struct.pack('<Q', 1)) # n_kv
+        f.write(struct.pack('<Q', 11)) # n_kv (general.architecture + 6 config + 4 tokenizer)
         
         # 5. Write KV: general.architecture = "llama"
         write_string(f, "general.architecture")
         f.write(struct.pack('<I', 8)) # GGUF_TYPE_STRING
         write_string(f, "llama")
+
+        # Model Config
+        write_string(f, "llama.embedding_length")
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 32)) # dim = 32
+
+        write_string(f, "llama.block_count")
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 1)) # n_layers = 1
+
+        write_string(f, "llama.attention.head_count")
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 4)) # n_heads = 4 (head_dim = 8)
+
+        write_string(f, "llama.attention.head_count_kv")
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 4)) # n_kv_heads = 4
+
+        write_string(f, "llama.feed_forward_length")
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 64)) # hidden_dim = 64
+
+        write_string(f, "llama.rope.dimension_count")
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 8)) # head_dim = 8
         
         # KV Pairs
         # Tokenizer
@@ -48,26 +74,26 @@ def create_gguf():
             vocab.append(f"token_{i}")
             
         write_string(f, "tokenizer.ggml.tokens")
-        f.write(struct.pack('<I', 16)) # GGUF_TYPE_ARRAY
-        f.write(struct.pack('<Q', len(vocab))) # n_elements
+        f.write(struct.pack('<I', 9)) # GGUF_TYPE_ARRAY
         f.write(struct.pack('<I', 8)) # element_type = GGUF_TYPE_STRING
+        f.write(struct.pack('<Q', len(vocab))) # n_elements
         for token in vocab:
             write_string(f, token)
         
         scores = [0.0] * len(vocab)
         write_string(f, "tokenizer.ggml.scores")
-        f.write(struct.pack('<I', 16)) # GGUF_TYPE_ARRAY
-        f.write(struct.pack('<Q', len(scores))) # n_elements
+        f.write(struct.pack('<I', 9)) # GGUF_TYPE_ARRAY
         f.write(struct.pack('<I', 6)) # element_type = GGUF_TYPE_FLOAT32
+        f.write(struct.pack('<Q', len(scores))) # n_elements
         for score in scores:
             f.write(struct.pack('<f', score))
         
         write_string(f, "tokenizer.ggml.bos_token_id")
-        f.write(struct.pack('<I', 2)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
         f.write(struct.pack('<I', 1))
-        
+
         write_string(f, "tokenizer.ggml.eos_token_id")
-        f.write(struct.pack('<I', 2)) # GGUF_TYPE_UINT32
+        f.write(struct.pack('<I', 4)) # GGUF_TYPE_UINT32
         f.write(struct.pack('<I', 2))
 
         # Calculate offsets

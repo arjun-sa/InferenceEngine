@@ -26,6 +26,10 @@ template <typename T> T GGUFLoader::read(size_t &offset) {
 
 std::string GGUFLoader::readString(size_t &offset) {
   uint64_t len = read<uint64_t>(offset);
+  if (offset + len > size) {
+    std::cerr << "String read out of bounds: offset=" << offset << ", len=" << len << ", filesize=" << size << std::endl;
+    return "";
+  }
   std::string str((char *)data + offset, len);
   offset += len;
   return str;
@@ -68,17 +72,11 @@ bool GGUFLoader::load() {
   uint64_t tensorCount = read<uint64_t>(offset);
   uint64_t kvCount = read<uint64_t>(offset);
 
-  std::cout << "Tensors: " << tensorCount << ", KV Pairs: " << kvCount
-            << std::endl;
 
   // 4. Read KV Pairs
   for (uint64_t i = 0; i < kvCount; ++i) {
-    std::cout << "Reading KV Pair " << i << " at offset " << offset
-              << std::endl;
     std::string key = readString(offset);
-    std::cout << "Key: " << key << std::endl;
     uint32_t type = read<uint32_t>(offset);
-    std::cout << "Type: " << type << std::endl;
 
     GGUFValue val;
     val.type = type;
@@ -125,10 +123,22 @@ bool GGUFLoader::load() {
       uint64_t len = read<uint64_t>(offset);
 
       if (itemType == GGUF_TYPE_STRING) {
+        val.arr_str.reserve(len);
         for (uint64_t j = 0; j < len; ++j) {
-          val.arr_str.push_back(readString(offset));
+          std::string s = readString(offset);
+          if (s.empty() && offset >= size) {
+            std::cerr << "Failed to read string " << j << " of " << len << std::endl;
+            break;
+          }
+          val.arr_str.push_back(s);
         }
       } else if (itemType == GGUF_TYPE_FLOAT32) {
+        val.arr_f32.reserve(len);
+        if (offset + len * sizeof(float) > size) {
+          std::cerr << "Float array read would exceed file bounds!" << std::endl;
+          std::cerr << "  offset=" << offset << ", len=" << len << ", size needed=" << (len * sizeof(float)) << ", filesize=" << size << std::endl;
+          break;
+        }
         for (uint64_t j = 0; j < len; ++j) {
           val.arr_f32.push_back(read<float>(offset));
         }
@@ -197,7 +207,6 @@ bool GGUFLoader::load() {
     t.data = baseData + t.offset;
   }
 
-  std::cout << "Loaded " << tensors.size() << " tensors." << std::endl;
   return true;
 }
 

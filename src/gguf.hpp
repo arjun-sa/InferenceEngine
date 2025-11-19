@@ -72,19 +72,19 @@ private:
   // KV Pairs Storage
   struct GGUFValue {
     uint32_t type;
-    union {
-      uint8_t u8;
-      int8_t i8;
-      uint16_t u16;
-      int16_t i16;
-      uint32_t u32;
-      int32_t i32;
-      float f32;
-      uint64_t u64;
-      int64_t i64;
-      double f64;
-      bool b;
-    };
+    // Primitive values
+    uint8_t u8;
+    int8_t i8;
+    uint16_t u16;
+    int16_t i16;
+    uint32_t u32;
+    int32_t i32;
+    float f32;
+    uint64_t u64;
+    int64_t i64;
+    double f64;
+    bool b;
+    // Complex types
     std::string str;
     std::vector<std::string> arr_str; // For vocab
     std::vector<float> arr_f32;       // For scores

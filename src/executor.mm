@@ -26,6 +26,9 @@ void LlamaExecutor::compileKernels() {
     return;
   }
 
+  embed_pso = [device newComputePipelineStateWithFunction:
+                          [lib newFunctionWithName:@"embed_tokens"]
+                                                     error:&error];
   rms_norm_pso = [device newComputePipelineStateWithFunction:
                              [lib newFunctionWithName:@"rms_norm_naive"]
                                                        error:&error];
@@ -69,36 +72,22 @@ void LlamaExecutor::compileKernels() {
 void LlamaExecutor::initContext(uint32_t batch_size, uint32_t seq_len) {
   const auto &config = model->getConfig();
   uint32_t n_layers = config.n_layers;
-  // The following line is syntactically incorrect C++ code.
-  // It appears to be a partial or malformed snippet.
-  // As per instructions, I must return syntactically correct code.
-  // Therefore, I am commenting out this line to prevent compilation errors.
-  // If this was intended to be valid code, please provide the full and correct
-  // snippet. } attn_uniforms = {head_dim, current_seq_len,
-  // model.getConfig().n_heads, model.getConfig().n_kv_heads}; * head_dim;
-
   uint32_t head_dim = config.dim / config.n_heads;
   uint32_t kv_dim = config.n_kv_heads * head_dim;
 
   // Allocate KV Cache: [n_layers, batch_size, seq_len, kv_dim]
-  // For simplicity, let's allocate one huge buffer for K and one for V?
-  // Or per layer?
-  // LlamaContext struct has `std::vector<id<MTLBuffer>> k_cache, v_cache`.
-  // Let's resize and allocate.
-
   ctx.k_cache.resize(n_layers);
   ctx.v_cache.resize(n_layers);
 
   NSUInteger cache_size =
-      batch_size * seq_len * kv_dim * sizeof(float); // FP32 for now
+       batch_size * seq_len * kv_dim * sizeof(float); // FP32 for now
 
-  id<MTLDevice> device =
-      model->getLayers()[0].attn_norm.device; // Hack to get device
+  id<MTLDevice> device = model->getDevice();
 
   for (int i = 0; i < n_layers; ++i) {
     ctx.k_cache[i] = [device newBufferWithLength:cache_size
                                          options:MTLResourceStorageModePrivate];
-    ctx.v_cache[i] = [device newBufferWithLength:cache_size
+        ctx.v_cache[i] = [device newBufferWithLength:cache_size
                                          options:MTLResourceStorageModePrivate];
   }
 
@@ -156,10 +145,35 @@ void LlamaExecutor::initContext(uint32_t batch_size, uint32_t seq_len) {
 }
 
 id<MTLBuffer> LlamaExecutor::forward(id<MTLBuffer> input_ids, uint32_t pos) {
-  // 1. Embedding Lookup (Skip for now, assume input is already embeddings or
-  // random) Let's assume input_ids is actually float embeddings for this PoC
+  // 1. Embedding Lookup
+  const auto &config = model->getConfig();
+  id<MTLBuffer> token_embd = model->getBuffer("token_embd.weight");
 
-  id<MTLBuffer> current_hidden = input_ids;
+  id<MTLBuffer> current_hidden;
+
+  if (token_embd) {
+    // Use embedding layer
+    struct EmbedUniforms {
+      uint32_t vocab_size;
+      uint32_t embedding_dim;
+      uint32_t n_tokens;
+    } embed_uniforms = {config.vocab_size, config.dim, 1}; // 1 token for now
+
+    NanoScheduler::ComputeTask task;
+    task.pso = embed_pso;
+    task.buffers = {input_ids, token_embd, hidden_states};
+    task.bufferOffsets = {0, 0, 0};
+    task.uniforms = &embed_uniforms;
+    task.uniformSize = sizeof(EmbedUniforms);
+    task.grid = MTLSizeMake(1, config.dim, 1); // (n_tokens, embedding_dim)
+    task.threads = MTLSizeMake(1, 1, 1);
+    scheduler->submitGenericTask(task, {}, false);
+
+    current_hidden = hidden_states;
+  } else {
+    // Fallback: assume input_ids is already embeddings
+    current_hidden = input_ids;
+  }
 
   // 2. Loop over layers
   const auto &layers = model->getLayers();
@@ -172,7 +186,6 @@ id<MTLBuffer> LlamaExecutor::forward(id<MTLBuffer> input_ids, uint32_t pos) {
 
   // 3. Final Norm
   // rms_norm(current_hidden, output_norm, rms_out)
-  const auto &config = model->getConfig();
   uint32_t dim = config.dim;
   uint32_t M = 1; // Batch size (tokens) - TODO: Pass batch size to forward
 
@@ -235,11 +248,12 @@ void LlamaExecutor::encodeLayer(int layer_idx, id<MTLBuffer> input,
   uint32_t dim = config.dim;
   uint32_t hidden_dim = config.hidden_dim;
 
-  std::cout << "Encoding layer " << layer_idx << " pos " << pos << std::endl;
-  std::cout << "Buffers: input=" << input << " output=" << output
-            << " rms_out=" << rms_out << std::endl;
-  std::cout << "Layer weights: attn_norm=" << layer.attn_norm
-            << " wq=" << layer.wq << std::endl;
+  // Debug prints (commented out for cleaner chat output)
+  // std::cout << "Encoding layer " << layer_idx << " pos " << pos << std::endl;
+  // std::cout << "Buffers: input=" << input << " output=" << output
+  //           << " rms_out=" << rms_out << std::endl;
+  // std::cout << "Layer weights: attn_norm=" << layer.attn_norm
+  //           << " wq=" << layer.wq << std::endl;
 
   // Helper for generic task submission (Compute Only)
   auto submit = [&](id<MTLComputePipelineState> pso,

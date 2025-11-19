@@ -7,6 +7,41 @@ struct Uniforms {
     uint K;
 };
 
+struct EmbedUniforms {
+    uint vocab_size;
+    uint embedding_dim;
+    uint n_tokens;
+};
+
+// Embedding lookup kernel
+// Given token IDs, look up their embeddings from the embedding table
+kernel void embed_tokens(
+    device const uint* token_ids [[ buffer(0) ]],      // Input: [n_tokens]
+    device const float* embedding_table [[ buffer(1) ]], // Embedding weights: [vocab_size, embedding_dim]
+    device float* output [[ buffer(2) ]],               // Output: [n_tokens, embedding_dim]
+    constant EmbedUniforms& uniforms [[ buffer(3) ]],
+    uint2 gid [[ thread_position_in_grid ]]             // (token_idx, dim_idx)
+) {
+    uint token_idx = gid.x;
+    uint dim_idx = gid.y;
+
+    if (token_idx >= uniforms.n_tokens || dim_idx >= uniforms.embedding_dim) {
+        return;
+    }
+
+    uint token_id = token_ids[token_idx];
+
+    // Bounds check
+    if (token_id >= uniforms.vocab_size) {
+        output[token_idx * uniforms.embedding_dim + dim_idx] = 0.0f;
+        return;
+    }
+
+    // Copy embedding
+    output[token_idx * uniforms.embedding_dim + dim_idx] =
+        embedding_table[token_id * uniforms.embedding_dim + dim_idx];
+}
+
 // Simple naive MatMul kernel
 // C = A * B
 kernel void matmul(

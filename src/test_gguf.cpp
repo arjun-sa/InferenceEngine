@@ -4,7 +4,7 @@
 #include <iostream>
 
 int main() {
-  GGUFLoader loader("test.gguf");
+  GGUFLoader loader("models/tinyllama-1.1b.gguf");
   if (!loader.load()) {
     std::cerr << "Failed to load GGUF" << std::endl;
     return 1;

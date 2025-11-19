@@ -48,6 +48,7 @@ public:
   const std::vector<LlamaLayer> &getLayers() const { return layers; }
   id<MTLBuffer> getOutputNorm() const { return output_norm; }
   id<MTLBuffer> getOutput() const { return output; }
+  id<MTLDevice> getDevice() const { return device; }
 
 private:
   id<MTLDevice> device;

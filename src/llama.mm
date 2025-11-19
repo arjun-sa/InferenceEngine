@@ -15,17 +15,34 @@ bool LlamaModel::load(const std::string &path) {
     return false;
   }
 
-  // 1. Parse Config (TODO: Read actual KV pairs from GGUF)
-  // For now, hardcode Llama 3 8B values or read if available
-  // We need to extend GGUFLoader to expose KV pairs publicly or add a getter.
-  // For this PoC, I'll assume standard Llama 3 8B config if not found.
-  config.dim = 4096;
-  config.hidden_dim = 14336;
-  config.n_layers = 1; // Set to 1 for testing with dummy model
-  config.n_heads = 32;
-  config.n_kv_heads = 8;
-  config.vocab_size = 128256;
+  // 1. Parse Config
+  if (loader->hasKey("llama.embedding_length")) {
+    config.dim = loader->getUInt32("llama.embedding_length");
+    config.n_layers = loader->getUInt32("llama.block_count");
+    config.n_heads = loader->getUInt32("llama.attention.head_count");
+    config.n_kv_heads = loader->getUInt32("llama.attention.head_count_kv");
+    config.hidden_dim = loader->getUInt32("llama.feed_forward_length");
+    config.vocab_size = 128256; // Default or read from vocab size if available
+    // Check if vocab size is in GGUF? Usually inferred from tokens array size.
+    // But let's use the array size.
+    const auto &tokens = loader->getStringArray("tokenizer.ggml.tokens");
+    if (!tokens.empty()) {
+      config.vocab_size = (uint32_t)tokens.size();
+    }
+  } else {
+    std::cout << "Using default Llama 3 8B config" << std::endl;
+    config.dim = 4096;
+    config.hidden_dim = 14336;
+    config.n_layers = 1;
+    config.n_heads = 32;
+    config.n_kv_heads = 8;
+    config.vocab_size = 128256;
+  }
   config.norm_eps = 1e-5;
+
+  std::cout << "Config: dim=" << config.dim << " layers=" << config.n_layers
+            << " heads=" << config.n_heads << " kv_heads=" << config.n_kv_heads
+            << " vocab=" << config.vocab_size << std::endl;
 
   // 2. Load Tensors
   const auto &tensors = loader->getTensors();
@@ -103,6 +120,10 @@ bool LlamaModel::load(const std::string &path) {
 
   if (buffers.count("output.weight")) {
     output = buffers["output.weight"];
+  } else if (buffers.count("token_embd.weight")) {
+    // Use tied weights (common in many models including SmolLM2)
+    output = buffers["token_embd.weight"];
+    std::cout << "Using tied weights (token_embd.weight) for output projection" << std::endl;
   } else {
     std::cerr << "Warning: output.weight not found" << std::endl;
   }

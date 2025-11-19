@@ -1,4 +1,5 @@
 #import "llama.hpp"
+#import "config.hpp"
 #import <Metal/Metal.h>
 #include <cassert>
 #include <iostream>
@@ -12,21 +13,32 @@ int main() {
     }
 
     LlamaModel model(device);
-    if (!model.load("test.gguf")) {
+    if (!model.load(MODEL_PATH)) {
       std::cerr << "Failed to load model" << std::endl;
       return 1;
     }
 
-    // Check Tensor A
-    id<MTLBuffer> bufA = model.getBuffer("tensor_a");
-    assert(bufA != nil);
-    assert(bufA.length == 4 * 4); // 4 floats * 4 bytes
+    // Check real Llama tensors
+    id<MTLBuffer> embd = model.getBuffer("token_embd.weight");
+    assert(embd != nil);
+    std::cout << "✅ token_embd.weight loaded (" << embd.length << " bytes)" << std::endl;
 
-    float *ptrA = (float *)bufA.contents;
-    std::cout << "Buffer A[0]: " << ptrA[0] << std::endl;
-    assert(ptrA[0] == 1.0f);
+    id<MTLBuffer> norm = model.getBuffer("blk.0.attn_norm.weight");
+    assert(norm != nil);
+    std::cout << "✅ blk.0.attn_norm.weight loaded (" << norm.length << " bytes)" << std::endl;
 
-    std::cout << "LlamaModel Test Passed!" << std::endl;
+    id<MTLBuffer> output = model.getBuffer("output.weight");
+    if (!output) {
+      // Try alternative names for different model architectures
+      output = model.getBuffer("output_norm.weight");
+    }
+    if (output) {
+      std::cout << "✅ output layer loaded (" << output.length << " bytes)" << std::endl;
+    } else {
+      std::cout << "⚠️  Output layer not found (checking alternative names...)" << std::endl;
+    }
+
+    std::cout << "✅ LlamaModel Test Passed!" << std::endl;
   }
   return 0;
 }

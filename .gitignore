@@ -1,0 +1,36 @@
+# Project-specific assets
+/models/
+.claude
+
+# Build artifacts
+build/
+bin/
+out/
+dist/
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.app
+*.dSYM/
+*.md
+
+# C/C++ tooling
+*.pch
+*.prof
+*.gcda
+*.gcno
+*.gcov
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*~
+
+# macOS noise
+.DS_Store

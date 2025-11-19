@@ -35,6 +35,12 @@ test_executor: src/test_executor.o src/executor.o src/llama.o src/gguf.o src/sch
 test_generation: src/test_generation.o src/executor.o src/llama.o src/gguf.o src/scheduler.o src/tokenizer.o
 	$(CXX) $(LDFLAGS) -o test_generation src/test_generation.o src/executor.o src/llama.o src/gguf.o src/scheduler.o src/tokenizer.o
 
+test_f32: src/test_f32.o src/executor.o src/llama.o src/gguf.o src/scheduler.o src/tokenizer.o
+	$(CXX) $(LDFLAGS) -o test_f32 src/test_f32.o src/executor.o src/llama.o src/gguf.o src/scheduler.o src/tokenizer.o
+
+chat: src/chat.o src/executor.o src/llama.o src/gguf.o src/scheduler.o src/tokenizer.o
+	$(CXX) $(LDFLAGS) -o chat src/chat.o src/executor.o src/llama.o src/gguf.o src/scheduler.o src/tokenizer.o
+
 src/tokenizer.o: src/tokenizer.cpp src/tokenizer.hpp
 	$(CXX) $(CXXFLAGS) -c src/tokenizer.cpp -o src/tokenizer.o
 

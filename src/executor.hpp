@@ -30,6 +30,7 @@ private:
   id<MTLBuffer> logits;                     // [batch, vocab_size]
 
   // Pipelines
+  id<MTLComputePipelineState> embed_pso;
   id<MTLComputePipelineState> rms_norm_pso;
   id<MTLComputePipelineState> rope_pso;
   id<MTLComputePipelineState> silu_pso;

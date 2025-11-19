@@ -1,6 +1,7 @@
 #include "executor.hpp"
 #include "llama.hpp"
 #include "tokenizer.hpp"
+#include "config.hpp"
 #include <iostream>
 #include <vector>
 
@@ -9,8 +10,8 @@ int main() {
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     LlamaModel model(device);
 
-    // Load dummy model (or real one if available)
-    if (!model.load("test.gguf")) {
+    // Load model from config
+    if (!model.load(MODEL_PATH)) {
       std::cerr << "Failed to load model" << std::endl;
       return -1;
     }
@@ -72,15 +73,13 @@ int main() {
     // have used. To make it "real", we should implement the embedding lookup
     // kernel. But for this step, let's just verify tokenizer works.
 
-    // Dummy Input IDs (Random for now until we add Embedding Kernel)
-    NSUInteger embed_size = model.getConfig().dim * sizeof(float);
+    // Create input buffer with token IDs (uint32)
     id<MTLBuffer> input_buffer =
-        [device newBufferWithLength:embed_size
+        [device newBufferWithLength:sizeof(uint32_t)
                             options:MTLResourceStorageModeShared];
-    float *ptr = (float *)input_buffer.contents;
-    for (int i = 0; i < model.getConfig().dim; ++i) {
-      ptr[i] = (float)rand() / RAND_MAX;
-    }
+    uint32_t *token_ptr = (uint32_t *)input_buffer.contents;
+    // Use first token from encoded prompt
+    token_ptr[0] = tokens.empty() ? 1 : tokens[0]; // BOS token if no tokens
 
     std::cout << "Starting generation..." << std::endl;
 
